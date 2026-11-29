@@ -15,7 +15,7 @@ a `schema_migrations` table. A recorded migration is never executed again, so:
 
 - **Migrations need not be idempotent.** A one-shot `INSERT` or `UPDATE` is
   fine.
-- **Do not rebuild a table that anything references.** `Open` enables
+- **Do not rebuild a table that anything references.** `OpenWithMigrations` enables
   `foreign_keys` before migrating and the runner holds a transaction, where
   SQLite will not let the pragma be turned off — so the `CREATE new` /
   `INSERT SELECT` / `DROP old` / `RENAME` dance runs with foreign keys enforced

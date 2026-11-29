@@ -17,7 +17,7 @@ How config's answers map:
 | Answer | Error | Token |
 |---|---|---|
 | 404 (missing **or** unreadable; config does not say which) | `ErrNotFound` | kept |
-| 401 | retried once, then `ErrUnauthorized` | invalidated |
+| 401 | retried once (not with a nil `Tokens`), then `ErrUnauthorized` | invalidated |
 | 403 (role not recognised) | `ErrForbidden` | kept |
 | 503 (config cannot reach identity), 429 (rate limit) | `ErrUnavailable`, with `RetryAfter` | kept |
 | anything else non-200 | `ErrUnexpectedStatus` | kept |

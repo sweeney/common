@@ -1,6 +1,8 @@
 # Design: `remoteconfig`, a shared client for config.swee.net
 
-Status: **design, not built.** This is next candidate 1 in [PLAN.md](PLAN.md).
+Status: **built**, tagged `remoteconfig/v0.2.0`; phase 1 is complete in every
+consumer (see [PLAN.md](PLAN.md)), and phase 2 became the `devices` module
+([devices-DESIGN.md](devices-DESIGN.md)). This is next candidate 1 in [PLAN.md](PLAN.md).
 Written 2026-10-30 from a read of the four copies and of the config service's
 own handlers.
 
@@ -85,7 +87,9 @@ go.
    so it is its own PR after greenhouse's move (see migration order).
 7. **Request hygiene.** Only pi-price-screen escapes the namespace
    (`url.PathEscape`), trims a trailing slash from the base URL, and sends
-   `Accept` and `User-Agent`. **Adopt all four.** The `User-Agent` is
+   `Accept` and `User-Agent`. **Adopt all four.** (As built, the
+   namespace is not escaped: `ValidName` admits only `[a-z0-9_-]`, so
+   there is nothing to escape.) The `User-Agent` is
    `<service>/<version>`, which also makes config's logs say who is reading.
 8. **Floorplan decoder (schema, not transport).** countinghouse refuses a `null`
    document and a wrapper shape with one collection that isn't an array.
@@ -187,7 +191,8 @@ type Client struct {
 // locally; a 401 invalidates the token and retries once.
 func (c *Client) Get(ctx context.Context, ns string, dst any) error
 
-// Errors. All wrap a *StatusError naming the namespace where one applies.
+// Errors. A response error is a *StatusError that unwraps to its sentinel;
+// the others are wrapped with the namespace in the message. Use errors.Is.
 var (
     ErrNotConfigured // BaseURL empty
     ErrInvalidName   // fails ^[a-z0-9_-]{1,64}$; no request made
@@ -240,7 +245,9 @@ as a successful fetch. config cannot store one, so this is defence only.
 ### As built (2026-10-30)
 
 The sketch above survived both proof ports (countinghouse and greenhouse)
-unchanged in shape. Building it settled these details:
+unchanged in shape. Building it settled these details (and v0.2.0 later
+exported `ValidName(ns) error`, wrapping `ErrInvalidName`, so a service can
+reject a bad name when it loads its configuration; `Get` calls it):
 
 - **`UserAgent` defaults** to `DefaultUserAgent` rather than being an error. A
   forgotten one should not stop a service reading its config. Both ports set
@@ -264,7 +271,8 @@ unchanged in shape. Building it settled these details:
 In `remoteconfig` (an `httptest` server, run with `-race`, aiming at 100%
 coverage like `iot/logic`):
 
-- **Each status code:** 200 decodes; 404/403/400 map to their sentinels; 503
+- **Each status code:** 200 decodes; 404/403 map to their sentinels, any other
+  non-200 to `ErrUnexpectedStatus`; 503
   and 429 carry the parsed `Retry-After`.
 - **401 handling:**
   - 401 then 200: the token is invalidated once, and the result is a
@@ -276,8 +284,7 @@ coverage like `iot/logic`):
   - an invalid or empty name.
 - **Bodies:** oversize at 1 MiB + 1, `null`, an array, and invalid JSON are
   all errors.
-- **Request shape:** `Authorization`, `Accept` and `User-Agent` are set,
-  the namespace is escaped, and a trailing slash on the base URL is trimmed.
+- **Request shape:** `Authorization`, `Accept` and `User-Agent` are set, and a trailing slash on the base URL is trimmed.
 - **Context:** cancellation is honoured.
 - **Tracker:**
   - the landed latch survives a later failure;

@@ -19,9 +19,9 @@ Topics and payloads belong to each service. The one shared shape is the
 
 | Package | What it is |
 |---|---|
-| `mqttpub` | `Message`, `Publisher`, `Options`, `Tuning`, `MQTTPublisher`, `OfflinePayload` |
+| `mqttpub` | `Message`, `Publisher`, `Options`, `Tuning`, `MQTTPublisher`, `OfflinePayload`; from v0.2.0 `Subscriber`, `Received`, `ValidFilter`, `Match`, `CheckSubscription` |
 | `mqttpub/retry` | `Connect` with capped exponential backoff and sparing failure logs |
-| `mqttpub/mqttpubtest` | `Fake`, a recording `Publisher` with error injection |
+| `mqttpub/mqttpubtest` | `Fake`, a recording `Publisher` (and, from v0.2.0, `Subscriber`) with error injection |
 | `mqttpub/mqtttest` | real Mosquitto, a fault-injecting TCP proxy, a recorder (tests only) |
 
 ## API
@@ -37,14 +37,14 @@ Topics and payloads belong to each service. The one shared shape is the
 | `Publish(msg)` | Fails at once when the connection is not open, or while an earlier publish is unacknowledged past its timeout; otherwise waits up to `PublishTimeout` for the ack. |
 | `Reconnected() <-chan struct{}` | One pending signal per re-established connection. Republish current state then: nothing was queued while down. |
 | `Subscribe(filter, qos, onMsg, onLost) error` | A subscription made on every connect (call before `Connect`), wildcards allowed. `onMsg` gets a `Received{Topic, Payload, Retained}`: the message's own topic, a copy of its payload, and the broker's retain flag (true for a retained message replayed by the subscribe, false for a live one). `onLost` runs when the connection drops. Refuses a bad filter, a QoS above 2, a nil handler, and being called after `Connect` (it would only be made at the next reconnect). A SUBACK refusal (0x80) is logged, since paho reports it as success; Mosquitto grants an ACL-denied subscription and delivers nothing. **Through a bridge, `Retained` is false for a retained message the bridge replays on reconnecting**, so treat false as "live or bridged" and judge age by the payload's timestamp. (v0.2.0) |
-| `Watch(topic, onMsg, onLost)` | `Subscribe` at QoS 1, handing over the payload alone. |
+| `Watch(topic, onMsg, onLost)` | `Subscribe` at QoS 1, handing over the payload alone. Unlike `Subscribe` it doesn't check the topic and isn't refused after `Connect`; one added then is made only at the next reconnect, so call it before. |
 | `Subscriber` | `Subscribe(...)`: what a service's ingest depends on. `MQTTPublisher` and `mqttpubtest.Fake` both are one. (v0.2.0) |
 | `ValidFilter(filter)`, `Match(filter, topic)`, `CheckSubscription(...)` | The broker's rules: a filter's wildcards, which topics it matches (a leading wildcard doesn't match `$` topics), and what `Subscribe` refuses, for fakes to refuse the same. (v0.2.0) |
 | `Connected() bool` | Whether the connection is open now, for `/healthz`. |
 | `Close()` | Clean DISCONNECT, unless the last publish failed: then the broker is left to fire the will in place of the lost offline announcement. |
 | `OfflinePayload(at)` | `{"online":false,"timestamp":"…Z"}`; a zero `at` gives `{"online":false}`. |
 | `retry.Connect(ctx, what, Backoff, connect, Wait)` | Retries until success or `ctx` ends. Logs the first failure, any changed error, and an unchanged one every 5 min. `retry.Sleep` is the production `Wait`. |
-| `mqttpubtest.Fake` | Exported `Messages`, `PublishError`, `FailTopic`, `Failed`, `Closed`, `Disconnected`; `Find`, `IndexOf`, `All`, `Retained` (what a broker would hold, an empty retained payload deleting it), `Connected`, `Reset`. Subscriptions (v0.2.0): `Subscribe`, `Deliver(topic, payload, retained)` (to every matching subscription, on the caller's goroutine), `Lose`, `Subscriptions`; `Reset` keeps them. |
+| `mqttpubtest.Fake` | Exported `Messages`, `PublishError`, `FailTopic`, `Failed`, `Closed`, `Disconnected`; `Find`, `IndexOf`, `All`, `Retained` (what a broker would hold, an empty retained payload deleting it), `Connected`, `Reset`, `Snapshot` (a copy of `Messages`, safe while publishing continues; every method takes a lock, so read the fields directly only once publishing stops). Subscriptions (v0.2.0): `Subscribe`, `Deliver(topic, payload, retained)` (to every matching subscription, on the caller's goroutine), `Lose`, `Subscriptions`; `Reset` keeps them. |
 | `mqtttest` | `StartBroker`, `StartBrokerConf`, `StartBridged` (run a service's own mirrored bridge config with substitutions that must match), `StartProxy` with `Up`/`Blackhole`/`Down`, `Record`, `Retained`, `FreePort`, `ReadLines`. |
 
 ```go

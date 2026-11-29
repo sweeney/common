@@ -32,8 +32,10 @@ type Publisher interface {
 	mqtt.ConnectionStatus
 }
 
-// RunConfig wires the runtime. Profile, Reader, Publisher and Tracker are
-// required. The injection points default to production behaviour (a real
+// RunConfig wires the runtime. Profile, Reader and Publisher are required.
+// Tracker may be nil, but then no STARTUP is published, the network is not
+// refreshed between heartbeats, and heartbeats and SHUTDOWN carry the bare
+// system payload. The injection points default to production behaviour (a real
 // ticker from Poll, OS SIGINT/SIGTERM, network info read from pi-helper's env
 // file on each use (falling back to the environment), the std logger),
 // so daemons set only Poll; tests override Tick/Signals/Now for determinism.

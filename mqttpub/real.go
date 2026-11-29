@@ -220,10 +220,11 @@ func (p *MQTTPublisher) Reconnected() <-chan struct{} { return p.reconnected }
 // publish can still fail on a connection that looks open but is stalled.
 func (p *MQTTPublisher) Connected() bool { return p.client.IsConnectionOpen() }
 
-// Watch subscribes to topic on this connection, now if it is open and again
-// on every reconnect, so a retained message is delivered each time. onLost
-// runs when the connection drops, since changes made while it is down are
-// missed. Call it before Connect.
+// Watch subscribes to topic on every connect, so a retained message is
+// delivered each time. onLost runs when the connection drops, since changes
+// made while it is down are missed. Call it before Connect: unlike
+// Subscribe it is not refused afterwards, but it is then made only at the
+// next reconnect.
 // Watch is Subscribe at QoS 1, handing over the payload alone; it doesn't
 // check topic (a broker refuses a bad one, logged on connect).
 func (p *MQTTPublisher) Watch(topic string, onMsg func(payload string), onLost func()) {
