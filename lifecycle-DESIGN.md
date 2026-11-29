@@ -1,6 +1,7 @@
 # Design: `lifecycle`, the shared daemon runtime
 
-Status: **built locally, not tagged, not pushed** (2026-10-31).
+Status: **tagged.** `lifecycle/v0.1.0` (2026-11-01, sweeney/common#8), then
+`lifecycle/v0.2.0` (2026-11-09, sweeney/common#14), which adds `Config.Next`.
 
 ## Why
 
@@ -56,7 +57,7 @@ dependencies.
    in `iot`'s detector, called from `Work`, with lifecycle's `Heartbeat` set
    to 0. In both cases `iot`'s `runner_test.go` and `wire_contract_test.go`,
    and boiler-sensor's `lifecycle_golden_test.go`, must pass unchanged.
-3. Tag `lifecycle/v0.1.0` once tanktemp has run on it on a Pi. Moving
-   boiler-sensor is tracked in sweeney/boiler-sensor#6.
+3. ✅ Tagged `lifecycle/v0.1.0` once tanktemp had run on it on a Pi (2026-11-01).
+   Moving boiler-sensor is tracked in sweeney/boiler-sensor#6.
 
 Later candidates: ups-mqtt and netmon, whose daemons have the same shape.

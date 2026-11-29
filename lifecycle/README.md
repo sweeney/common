@@ -21,7 +21,7 @@ err := lifecycle.Run(ctx, lifecycle.Config{
 | `Startup` | Run has started, before any work |
 | `Ready` | the first time `Ready()` is true after a unit of work; once |
 | `Heartbeat` | on the heartbeat schedule, once ready |
-| `Shutdown` | a signal or a cancelled `ctx`, **after the work has returned**; `Reason` is `SIGTERM`, `SIGINT` or `context` |
+| `Shutdown` | a signal or a cancelled `ctx`, **after the work has returned**; `Reason` is `SIGTERM`, `SIGINT`, otherwise an injected signal's `String()` (e.g. `hangup`), or `context` |
 
 The work runs in its own goroutine, so a signal is handled at once even
 during slow work: the work's context is cancelled, Run waits for it, then

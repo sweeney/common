@@ -1,6 +1,8 @@
 # Design: `devices`, the shared `devices_<site>` schema
 
-Status: **design, not built.** This is phase 2 of next candidate 1 in
+Status: **built.** Tagged `devices/v0.1.0` (sweeney/common#7), and
+`devices/v0.2.0` with the follow-up below (sweeney/common#10); statehouse,
+countinghouse and greenhouse are on it (see [PLAN.md](PLAN.md)). This is phase 2 of next candidate 1 in
 [PLAN.md](PLAN.md): the transport was shared as `remoteconfig` (phase 1); the
 document it most often carries is still copied three times. Written 2026-10-31
 from a read of statehouse `origin/master`, countinghouse and greenhouse
@@ -173,7 +175,7 @@ validator's where they overlap:
 | `device.room_malformed` | `room` isn't a `<floor>.<room>` id |
 | `device.floor_mismatch` | `room` isn't prefixed by `floor.` |
 | `device.covers_unresolved` | `covers` is neither `house` nor room-shaped |
-| `device.identity_missing` | no `scheme`/`primary` and no `ieee_address`: statehouse can never match it. A Zigbee address under another adapter's scheme doesn't count |
+| `device.identity_missing` | no `scheme` with a `primary` or `display` (after folding a legacy `ieee_address`/`friendly_name`): statehouse can never match it. A Zigbee address under another adapter's scheme doesn't count |
 | `device.duplicate_identity` | two ids share `scheme:lower(primary)` or `scheme:lower(display)` (statehouse picks between them at random today) |
 | `device.legacy_location` | still carries `location` |
 
@@ -220,6 +222,8 @@ any of these into a refusal is a later, per-service decision.
 
 Each step is its own PR, deployed and verified before the next, as in phase 1.
 
+Steps 0–3 are done; step 4 is still to come.
+
 0. **common:** build `devices` on a branch. Don't tag it yet: prove it on
    statehouse through a gitignored `go.work` first.
 1. **statehouse**, the hardest case: local YAML devices, typed thresholds and
@@ -252,8 +256,9 @@ Each step is its own PR, deployed and verified before the next, as in phase 1.
 
 ## Follow-up (v0.2.0): assets, cylinders, `part_of`, `telemetry`
 
-Status: **built on a local branch (`feat/devices-assets`), not tagged, not
-pushed** (2026-10-31). It was designed with the user while planning
+Status: **merged (sweeney/common#10) and tagged `devices/v0.2.0`**
+(2026-11-01). The public API above is the v0.1.0 surface; this section adds
+to it. It was designed with the user while planning
 tanktemp, a service for DS18B20 probes on hot water cylinders. The version
 rule from above applies: the keys go into a namespace only once statehouse
 has shipped reading them.

@@ -32,7 +32,7 @@ type Limiter struct {
 // NewLimiter creates a rate limiter with a default max of 100,000 tracked visitors.
 // r is the rate in requests per second, burst is the maximum burst size.
 // trustProxy controls whether proxy headers (e.g. CF-Connecting-IP) are trusted for IP extraction.
-// Stale entries are cleaned up every 3 minutes.
+// Every minute, visitors idle for over 3 minutes are dropped.
 func NewLimiter(r float64, burst int, trustProxy string) *Limiter {
 	return NewLimiterWithMaxVisitors(r, burst, trustProxy, 100000)
 }

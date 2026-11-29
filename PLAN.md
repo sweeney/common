@@ -6,7 +6,7 @@ own path-prefixed tags. Code lands here only once more than one real consumer
 shows what the general form is. Premature extraction is how shared libraries
 get the wrong API and then break every consumer fixing it.
 
-## Module 1: `iot` (landed, tagged `iot/v0.1.0`)
+## Module 1: `iot` (landed, tagged `iot/v0.1.0`; now `iot/v0.1.2`)
 
 The engine for **GPIO on/off sensors** on a Pi: sub-packages `profile`,
 `logic`, `gpio`, `mqtt`, `status`, plus the `Run` daemon runtime in the root
@@ -94,8 +94,9 @@ work.
    sweeney/common#9): ups-mqtt's publisher, retry and `mqtttest`, with
    netmon's `Watch` and `Options`, plus `Connected()` for `/healthz`.
    tanktemp ran on it first (on its Pi since 2026-10-31), rather than
-   ups-mqtt as first planned. Next: ups-mqtt, then netmon, each in its own
-   session. See [`mqttpub-DESIGN.md`](mqttpub-DESIGN.md).
+   ups-mqtt as first planned. `mqttpub/v0.2.0` (2026-11-23,
+   sweeney/common#15) adds `Subscribe`, for washhouse. Next: ups-mqtt, then
+   netmon, each in its own session. See [`mqttpub-DESIGN.md`](mqttpub-DESIGN.md).
 3. **Daemon lifecycle and `/healthz` (`lifecycle`, `health`).** Built
    locally for tanktemp (DS18B20 hot water probes), the third Pi daemon.
    `lifecycle` is the runtime pulled out of `iot.Run`; `iot` gets
@@ -103,7 +104,9 @@ work.
    unchanged. `health` is the `/healthz` that boiler-sensor and
    pi-price-screen each copy. Both were tagged on 2026-11-01
    (`lifecycle/v0.1.0`, `health/v0.1.0`; sweeney/common#8), after tanktemp
-   ran on them on its Pi; boiler-sensor and pi-price-screen move in their own sessions
+   ran on them on its Pi; `lifecycle/v0.2.0` (sweeney/common#14) adds
+   `Config.Next`, a cadence the work decides. `iot` is not yet rebuilt on
+   it; boiler-sensor and pi-price-screen move in their own sessions
    (sweeney/boiler-sensor#6, sweeney/pi-price-screen#3). See
    [lifecycle-DESIGN.md](lifecycle-DESIGN.md) and
    [health-DESIGN.md](health-DESIGN.md).
@@ -124,7 +127,7 @@ rewritten to `sweeney/identity#N`). Split by dependency weight:
 |---|---|---|---|
 | `db` | `db` | modernc sqlite | identity, config, countinghouse |
 | `backup` | `backup`, `backup/cli` (was `cli`), `backup/mocks` | AWS SDK, sqlite | identity, config, countinghouse |
-| `web` | `apierr`, `httputil`, `ratelimit`; `spec` from `web/v0.2.0` | `x/time`, `yaml.v3` | identity, config; `spec` also countinghouse, greenhouse, statehouse |
+| `web` | `apierr`, `httputil`, `ratelimit`; `spec` from `web/v0.2.0`; `apiauth`, `serve` from `web/v0.3.0` (from the services' copies, not from identity/common) | `x/time`, `yaml.v3` | identity, config; `spec` also countinghouse, greenhouse, statehouse |
 
 `httputil` moves with `ratelimit`, which keys on `httputil.ExtractClientIP`.
 `apierr` (12 lines) and `spec` (32 lines, OpenAPI YAML→JSON) ride in the light
@@ -200,7 +203,7 @@ Follow-ups found along the way:
 5. greenhouse, statehouse, mqttproxy: bump to v0.7.0 and `web/spec`. The AWS
    SDK and sqlite leave their module graphs. ✅
 
-## Module: `wire` (2026-11-23, for washhouse)
+## Module: `wire` (2026-11-23, for washhouse; tagged `wire/v0.1.0`, now `wire/v0.2.0`)
 
 Decoders for MQTT payloads more than one service reads: `wire/tanktemp`,
 `wire/boiler` and `wire/washhouse` (washhouse's own contract, with its
@@ -219,4 +222,9 @@ than copying it. See [wire/README.md](wire/README.md).
 7. Move `db`, `backup`, `web` (with `spec`) here from `identity/common`, then
    migrate identity, config, countinghouse, greenhouse, statehouse and
    mqttproxy. ✅ done
-8. Config-service client module (next candidate 1). Separate trigger.
+8. Config-service client module (next candidate 1). ✅ done (`remoteconfig`,
+   then `devices`)
+9. MQTT publisher, daemon lifecycle and `/healthz` (next candidates 2 and 3).
+   ✅ landed (`mqttpub`, `lifecycle`, `health`); consumers move in their own
+   sessions
+10. Shared payload decoders for washhouse (`wire`). ✅ landed

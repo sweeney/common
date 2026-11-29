@@ -1,6 +1,6 @@
 # Design: `health`, the shared `/healthz`
 
-Status: **built locally, not tagged, not pushed** (2026-10-31).
+Status: **tagged `health/v0.1.0`** (2026-11-01, sweeney/common#8), after a local build on 2026-10-31.
 
 ## What exists today
 
@@ -31,6 +31,6 @@ has.
 
 ## Consumers and tag
 
-tanktemp first (through `go.work`); tag `health/v0.1.0` once it has run on a
-Pi. Then boiler-sensor (sweeney/boiler-sensor#6, part 2) and pi-price-screen
+tanktemp first (through `go.work`); ✅ tagged `health/v0.1.0` once it had run
+on a Pi. Then boiler-sensor (sweeney/boiler-sensor#6, part 2) and pi-price-screen
 (sweeney/pi-price-screen#3), each in its own session.

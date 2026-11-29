@@ -1,6 +1,7 @@
 # Design: `mqttpub`, the shared MQTT publisher
 
-Status: **built locally, not tagged, not pushed.** This is next candidate 2 in
+Status: **tagged.** `mqttpub/v0.1.0` (2026-11-01, sweeney/common#9), then
+`mqttpub/v0.2.0` (2026-11-23, sweeney/common#15) with `Subscribe`. This is next candidate 2 in
 [PLAN.md](PLAN.md). Written 2026-10-31 from a read of ups-mqtt (`c4bd506`) and
 netmon (`7d9b91f`), whose publishers had stopped diverging: netmon's is a
 declared copy of ups-mqtt's with two additions. The trigger is tanktemp, a
@@ -84,6 +85,10 @@ It is not part of this work.
   and the `bridge/` mirror stay in ups-mqtt, with a short wrapper there.
 
 ## Public API
+
+This is the v0.1.0 surface; v0.2.0's additions (`Subscribe`, `Received`,
+`Subscriber`, the filter helpers and the fake's subscriptions) are in the
+last section, and [`mqttpub/README.md`](mqttpub/README.md) lists the whole of it.
 
 ```go
 package mqttpub // github.com/sweeney/common/mqttpub
@@ -171,10 +176,10 @@ the moved tests are unchanged.
 - **A `Connected` method on `Publisher`.** A service that needs it for
   `/healthz` takes a narrower interface of its own; the loop needs only
   `Publish` and `Close`.
-- **Locking in the fake.** Neither service's fake had it; their tests publish
-  from one goroutine.
-- **Subscribe QoS or a multi-topic `Watch`.** netmon's one use is a retained
-  bridge status at QoS 1.
+- ~~**Locking in the fake.**~~ Reversed: the fake now locks in every method
+  and has `Snapshot`, since tanktemp publishes from more than one goroutine.
+- ~~**Subscribe QoS or a multi-topic `Watch`.**~~ Reversed in v0.2.0:
+  `Subscribe` takes a QoS and a wildcard filter (below).
 - **tempest-mqtt.** Its publisher predates this lineage; moving it is a
   separate decision.
 
@@ -199,10 +204,12 @@ the moved tests are unchanged.
 ## Migration order
 
 Each step is its own PR in the consumer's repo, deployed and verified before
-the next. None is done yet.
+the next. As it turned out, tanktemp (step 3) went first: it ran on the
+untagged module on its Pi, and `mqttpub/v0.1.0` was tagged on 2026-11-01
+(sweeney/common#9). ups-mqtt and netmon are still to move.
 
-0. **common:** build `mqttpub` on a branch (done locally, not pushed). Don't
-   tag it: prove it on ups-mqtt through a gitignored `go.work` first.
+0. ✅ **common:** build `mqttpub` on a branch, proved through a gitignored
+   `go.work` before tagging.
 1. **ups-mqtt**, the original. `internal/publisher` keeps only its payloads,
    `PublishAll` and friends against `mqttpub.Publisher`; `real.go`, `fake.go`,
    `internal/retry` and `internal/mqtttest` (bar the `bridge/` mirror, the
@@ -220,8 +227,8 @@ the next. None is done yet.
 
 ## Versioning
 
-- Tag `mqttpub/v0.1.0` only after ups-mqtt has run on the untagged module in
-  production. Until then consumers use a `go.work`.
+- `mqttpub/v0.1.0` was tagged after tanktemp, not ups-mqtt, had run on the
+  untagged module in production; `mqttpub/v0.2.0` added `Subscribe`.
 - Any change to reconnect, stall or close behaviour is at least a minor bump
   and is proven on ups-mqtt's live and bridged replays first.
 - Adding a method or an `Options` field is a minor bump; removing or renaming

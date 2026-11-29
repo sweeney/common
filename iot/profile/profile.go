@@ -5,7 +5,8 @@
 //
 // This package has NO behaviour — it is the "what" (boiler vs doorbell), not
 // the "how" (debounce, baseline, publishing). The engine packages (gpio, logic,
-// mqtt, status, web) all read a profile to stay sensor-agnostic.
+// mqtt, status), and each sensor repo's own web UI, all read a profile to stay
+// sensor-agnostic.
 package profile
 
 import "time"
