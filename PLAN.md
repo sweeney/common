@@ -127,7 +127,7 @@ rewritten to `sweeney/identity#N`). Split by dependency weight:
 |---|---|---|---|
 | `db` | `db` | modernc sqlite | identity, config, countinghouse |
 | `backup` | `backup`, `backup/cli` (was `cli`), `backup/mocks` | AWS SDK, sqlite | identity, config, countinghouse |
-| `web` | `apierr`, `httputil`, `ratelimit`; `spec` from `web/v0.2.0`; `apiauth`, `serve` from `web/v0.3.0` (not from identity/common: below) | `x/time`, `yaml.v3` | identity, config; `spec` also countinghouse, greenhouse, statehouse |
+| `web` | `apierr`, `httputil`, `ratelimit`; `spec` from `web/v0.2.0`; `apiauth`, `serve` from `web/v0.3.0` (from the services' copies, not from identity/common) | `x/time`, `yaml.v3` | identity, config; `spec` also countinghouse, greenhouse, statehouse |
 
 `httputil` moves with `ratelimit`, which keys on `httputil.ExtractClientIP`.
 `apierr` (12 lines) and `spec` (32 lines, OpenAPI YAML→JSON) ride in the light
