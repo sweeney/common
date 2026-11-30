@@ -20,6 +20,8 @@ type RealPublisher struct {
 	clientID       string
 	mu             sync.Mutex
 	connected      bool
+	replaying      bool // buffered messages are going out; new ones queue behind them
+	conn           int  // counts connects, so a replay left over from an earlier one stops
 	everConnected  bool
 	buf            *ringBuffer
 	connectedSince time.Time // when the current connection was established
@@ -114,25 +116,52 @@ func (p *RealPublisher) onConnect(_ paho.Client) {
 	p.everConnected = true
 	p.connectedSince = time.Now()
 	p.reconnectCount = 0
-	msgs := p.buf.drainAll()
+	p.replaying = true
+	p.conn++
+	conn := p.conn
 	p.mu.Unlock()
 
-	n := 0
-	for _, msg := range msgs {
-		token := p.client.Publish(msg.topic, msg.qos, msg.retained, msg.payload)
-		if !token.WaitTimeout(5 * time.Second) {
-			log.Printf("mqtt: replay timeout for buffered message")
-			continue
+	// Replay in rounds until the buffer is empty. While replaying, publishes
+	// keep buffering, so a live message can't overtake an older one (and a
+	// retained system message isn't overwritten out of order).
+	n, total := 0, 0
+	for {
+		p.mu.Lock()
+		if p.conn != conn {
+			// A newer connect owns the replay now.
+			p.mu.Unlock()
+			break
 		}
-		if err := token.Error(); err != nil {
-			log.Printf("mqtt: replay error: %v", err)
-			continue
+		if !p.connected {
+			// Lost again: leave the rest buffered for the next connect.
+			p.replaying = false
+			p.mu.Unlock()
+			break
 		}
-		n++
+		msgs := p.buf.drainAll()
+		if len(msgs) == 0 {
+			p.replaying = false
+			p.mu.Unlock()
+			break
+		}
+		p.mu.Unlock()
+		total += len(msgs)
+		for _, msg := range msgs {
+			token := p.client.Publish(msg.topic, msg.qos, msg.retained, msg.payload)
+			if !token.WaitTimeout(5 * time.Second) {
+				log.Printf("mqtt: replay timeout for buffered message")
+				continue
+			}
+			if err := token.Error(); err != nil {
+				log.Printf("mqtt: replay error: %v", err)
+				continue
+			}
+			n++
+		}
 	}
 
-	if len(msgs) > 0 {
-		log.Printf("mqtt: connected to broker, replayed %d/%d buffered events", n, len(msgs))
+	if total > 0 {
+		log.Printf("mqtt: connected to broker, replayed %d/%d buffered events", n, total)
 	} else if wasEverConnected {
 		log.Printf("mqtt: reconnected to broker (was disconnected %v)", disconnectedFor.Truncate(time.Second))
 	} else {
@@ -178,7 +207,7 @@ func (p *RealPublisher) PublishEvent(event logic.GenericEvent) error {
 func (p *RealPublisher) publishEventPayload(payload []byte) error {
 	topic := p.topic
 	p.mu.Lock()
-	if !p.connected {
+	if !p.connected || p.replaying {
 		p.buf.push(bufferedMsg{topic: topic, payload: payload, qos: 0, retained: false})
 		p.mu.Unlock()
 		return nil
@@ -206,7 +235,7 @@ func (p *RealPublisher) PublishSystem(event SystemEvent) error {
 
 	topic := p.systemTopic
 	p.mu.Lock()
-	if !p.connected {
+	if !p.connected || p.replaying {
 		p.buf.push(bufferedMsg{topic: topic, payload: payload, qos: 1, retained: event.Retained})
 		p.mu.Unlock()
 		return nil
