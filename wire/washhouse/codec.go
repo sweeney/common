@@ -10,6 +10,9 @@ import (
 
 // EncodeState is s's payload, with its schema set.
 func EncodeState(s State) ([]byte, error) {
+	if s.State == "" {
+		return nil, fmt.Errorf("washhouse: a state is always given (unknown before it is judged)")
+	}
 	if err := s.validate(); err != nil {
 		return nil, err
 	}

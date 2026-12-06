@@ -26,6 +26,36 @@ func (s TankState) valid() error {
 	return fmt.Errorf("washhouse: tank state %q isn't heating, drawing, cooling or unknown", s)
 }
 
+func (s SystemState) valid() error {
+	switch s {
+	case SystemDrawing, SystemHeating, SystemCold, SystemCooling, SystemUnknown:
+		return nil
+	}
+	return fmt.Errorf("washhouse: system state %q isn't drawing, heating, cold, cooling or unknown", s)
+}
+
+// systemState checks a State's state and state_since: none from an older
+// producer (both absent), else a known state, with a since unless it is
+// unknown (before its first change), and no since after the message.
+func (s State) systemState() error {
+	if s.State == "" {
+		if s.StateSince != nil {
+			return fmt.Errorf("washhouse: a state_since comes with a state")
+		}
+		return nil
+	}
+	if err := s.State.valid(); err != nil {
+		return err
+	}
+	switch {
+	case s.StateSince == nil && s.State != SystemUnknown:
+		return fmt.Errorf("washhouse: a %s state has a state_since: it is null only while unknown before the first change", s.State)
+	case s.StateSince != nil && s.StateSince.After(s.Timestamp.Time):
+		return fmt.Errorf("washhouse: state_since %v is after the state's %v", s.StateSince.Time, s.Timestamp.Time)
+	}
+	return nil
+}
+
 func validSource(s *Source) error {
 	if s == nil || *s == SourceHW || *s == SourceCH {
 		return nil
@@ -43,6 +73,9 @@ func firstErr(errs ...error) error {
 }
 
 func (s State) validate() error {
+	if err := s.systemState(); err != nil {
+		return err
+	}
 	if p := s.Partial; p != nil {
 		if len(p.Missing) == 0 {
 			return fmt.Errorf("washhouse: a partial names the cylinders missing from it")
@@ -151,6 +184,18 @@ func (e Event) validate() error {
 			return fmt.Errorf("washhouse: tank_lost since %v is after its timestamp %v", x.Since.Time, e.Timestamp.Time)
 		}
 		return firstErr(deviceID(x.DeviceID), faultDetail(x.Reason, x.Errors))
+	case e.System != nil:
+		x := e.System
+		if err := firstErr(x.State.valid(), x.Prev.valid()); err != nil {
+			return err
+		}
+		if x.State == x.Prev {
+			return fmt.Errorf("washhouse: system_state_changed from %s to itself", x.State)
+		}
+		if !x.StateSince.Equal(e.Timestamp.Time) {
+			return fmt.Errorf("washhouse: system_state_changed state_since %v isn't its timestamp %v", x.StateSince.Time, e.Timestamp.Time)
+		}
+		return nil
 	case e.TankRestored != nil:
 		x := e.TankRestored
 		if x.DurationS < 0 || x.LostSince.After(e.Timestamp.Time) {
