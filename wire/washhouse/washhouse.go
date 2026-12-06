@@ -299,7 +299,10 @@ type Event struct {
 }
 
 // SystemEvent is a change of the system state: the new state, the one
-// before, and the new state_since, which is the event's timestamp.
+// before, and the new state_since, which is the event's timestamp. A
+// change to drawing is dated at the draw's first litre, as draw_started
+// is, so its timestamp can be older than a State or event already seen:
+// order by arrival, not by timestamp (statehouse's review).
 type SystemEvent struct {
 	State      SystemState `json:"state"`
 	Prev       SystemState `json:"prev"`
