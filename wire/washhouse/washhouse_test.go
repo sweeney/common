@@ -56,8 +56,9 @@ func stateDraw() State {
 		Timestamp: at("2001-01-01T00:17:43.000Z"),
 		StoredKWh: n(21.79), UsableL40: n(357), UsableL40Low: n(303.45),
 		LowHotWater: b(false),
-		Boiler:      Boiler{HW: b(false), CH: b(false)},
-		AmbientC:    n(25.7),
+		State:       SystemDrawing, StateSince: atp("2001-01-01T00:10:10.308Z"),
+		Boiler:   Boiler{HW: b(false), CH: b(false)},
+		AmbientC: n(25.7),
 		ActiveDraw: &ActiveDraw{DrawID: "20001231T235443Z-76", StartedAt: at("2001-01-01T00:10:10.308Z"),
 			LastLitreAt: at("2001-01-01T00:17:40.112Z"), Litres: 48, FlowLPerMin: n(6.3), Kind: KindShower},
 		Meter: Meter{Timestamp: atp("2001-01-01T00:17:43.000Z"), CountingSince: &since, Count: u(54),
@@ -75,8 +76,9 @@ func statePartial() State {
 		Timestamp:   at("2001-01-01T00:30:47.000Z"),
 		LowHotWater: b(false),
 		Partial:     &Partial{Missing: []string{right}, StoredKWh: 11.275, UsableL40: 307.311, UsableL40Low: 261.214},
-		Boiler:      Boiler{HW: b(false), CH: b(true)},
-		AmbientC:    n(19.4),
+		State:       SystemUnknown, StateSince: atp("2001-01-01T00:30:17.000Z"),
+		Boiler:   Boiler{HW: b(false), CH: b(true)},
+		AmbientC: n(19.4),
 		Meter: Meter{Timestamp: atp("2001-01-01T00:30:47.000Z"), CountingSince: &since, Count: u(54),
 			LitresSinceStart: n(54)},
 		Tanktemp: Tanktemp{Timestamp: atp("2001-01-01T00:09:43.000Z"), Online: b(true), Version: str("4aba4d5")},
@@ -106,7 +108,7 @@ func tankRestored() Event {
 }
 
 func stateUnknown() State {
-	return State{Timestamp: at("2001-01-01T00:00:00.000Z"), Tanks: []TankSummary{
+	return State{Timestamp: at("2001-01-01T00:00:00.000Z"), State: SystemUnknown, Tanks: []TankSummary{
 		{DeviceID: left, State: StateUnknown}, {DeviceID: right, State: StateUnknown}}}
 }
 
@@ -179,6 +181,11 @@ func tankStateChanged() Event {
 		Tank: &TankEvent{DeviceID: right, State: StateDrawing, Prev: StateCooling}}
 }
 
+func systemStateChanged() Event {
+	return Event{Event: EventSystemStateChanged, Timestamp: at("2001-01-03T04:12:30.000Z"),
+		System: &SystemEvent{State: SystemCold, Prev: SystemCooling, StateSince: at("2001-01-03T04:12:30.000Z")}}
+}
+
 func statusHeartbeat() Status {
 	return Status{Online: true, Event: StatusHeartbeat, Timestamp: at("2001-01-01T00:15:00.000Z"),
 		Version: "e34968b", Ready: true, UptimeS: 900, Tanks: []string{left, right}}
@@ -223,6 +230,102 @@ func TestDecodeV01Payloads(t *testing.T) {
 		if err != nil || x.Fault != nil {
 			t.Errorf("v0.1 %s: %v, fault %+v", name, err, x.Fault)
 		}
+	}
+}
+
+// A payload from before the system state was added (v0.2's goldens, kept
+// byte for byte) still decodes: state not given (""), state_since nil.
+func TestDecodeV02Payloads(t *testing.T) {
+	for _, name := range []string{"state-draw.golden", "state-unknown.golden", "state-partial.golden"} {
+		raw, err := os.ReadFile(filepath.Join("testdata", "v0.2", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := DecodeState(raw)
+		if err != nil || s.State != "" || s.StateSince != nil {
+			t.Errorf("v0.2 %s: %v, state %q since %v", name, err, s.State, s.StateSince)
+		}
+	}
+}
+
+// The system state agrees with WIRE.md (System state): a closed
+// vocabulary of its own; always given by a v0.3 producer; state_since
+// null only while the state is unknown (before its first change), and
+// never after the message's timestamp. Its event changes the state, and
+// is dated at the new state_since.
+func TestSystemStateIsConsistent(t *testing.T) {
+	for name, edit := range map[string]func(*State){
+		"no state":                                func(x *State) { x.State = "" },
+		"a state outside the vocabulary":          func(x *State) { x.State = "hot" },
+		"a tank that is cold (the system's only)": func(x *State) { x.Tanks[0].State = TankState(SystemCold) },
+		"cooling with no state_since":             func(x *State) { x.State, x.StateSince = SystemCooling, nil },
+		"since after the timestamp":               func(x *State) { x.StateSince = atp("2001-01-01T00:17:43.001Z") },
+	} {
+		s := stateDraw()
+		edit(&s)
+		if _, err := EncodeState(s); err == nil {
+			t.Errorf("a state with %s was encoded", name)
+		}
+	}
+	for _, st := range []SystemState{SystemDrawing, SystemHeating, SystemCold, SystemCooling, SystemUnknown} {
+		s := stateDraw()
+		s.State = st
+		if _, err := EncodeState(s); err != nil {
+			t.Errorf("state %q refused: %v", st, err)
+		}
+	}
+	s := stateUnknown() // unknown before the first change: since null
+	if _, err := EncodeState(s); err != nil {
+		t.Errorf("unknown with no since refused: %v", err)
+	}
+	for name, edit := range map[string]func(*SystemEvent){
+		"no change":                      func(x *SystemEvent) { x.Prev = x.State },
+		"since before the timestamp":     func(x *SystemEvent) { x.StateSince = at("2001-01-03T04:12:29.999Z") },
+		"a state outside the vocabulary": func(x *SystemEvent) { x.State = "hot" },
+		"no prev":                        func(x *SystemEvent) { x.Prev = "" },
+		"no state":                       func(x *SystemEvent) { x.State = "" },
+	} {
+		e := systemStateChanged()
+		edit(e.System)
+		if _, err := EncodeEvent(e); err == nil {
+			t.Errorf("a system_state_changed with %s was encoded", name)
+		}
+	}
+	e := systemStateChanged()
+	e.Tank = &TankEvent{DeviceID: left, State: StateCooling, Prev: StateHeating}
+	if _, err := EncodeEvent(e); err == nil {
+		t.Error("a system_state_changed carrying a tank body was encoded")
+	}
+}
+
+// What a decoder refuses in the system state: a null state (absent is an
+// older producer; null is a broken one), a value outside the vocabulary,
+// and a state_since with no state.
+func TestSystemStateDecodeRefuses(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "state-draw.golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, edit := range map[string][2]string{
+		"null state":          {`"state":"drawing",`, `"state":null,`},
+		"unknown value":       {`"state":"drawing",`, `"state":"hot",`},
+		"since with no state": {`"state":"drawing",`, ``},
+	} {
+		x := bytes.Replace(raw, []byte(edit[0]), []byte(edit[1]), 1)
+		if bytes.Equal(x, raw) {
+			t.Fatalf("%s: the edit didn't apply", name)
+		}
+		if _, err := DecodeState(x); err == nil {
+			t.Errorf("a state with %s was decoded", name)
+		}
+	}
+	ev, err := os.ReadFile(filepath.Join("testdata", "event-system-state-changed.golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := bytes.Replace(ev, []byte(`"prev":"cooling"`), []byte(`"prev":"cold"`), 1)
+	if _, err := DecodeEvent(x); err == nil {
+		t.Error("a system_state_changed with no change was decoded")
 	}
 }
 
@@ -352,6 +455,7 @@ var eventGoldens = []struct {
 	{"event-tank-state-changed.golden", tankStateChanged},
 	{"event-tank-lost.golden", tankLost},
 	{"event-tank-restored.golden", tankRestored},
+	{"event-system-state-changed.golden", systemStateChanged},
 }
 
 func TestGoldenEvents(t *testing.T) {
@@ -619,7 +723,7 @@ func statusDec(b []byte) error { _, err := DecodeStatus(b); return err }
 // The encoders turn a nil list into [], which the decoders require: what
 // one encodes, the other accepts.
 func TestEncodersFillNilLists(t *testing.T) {
-	raw, err := EncodeState(State{Timestamp: at("2001-01-01T00:00:00.000Z")})
+	raw, err := EncodeState(State{Timestamp: at("2001-01-01T00:00:00.000Z"), State: SystemUnknown})
 	if _, derr := DecodeState(raw); err != nil || derr != nil {
 		t.Errorf("state: %v, %v: %s", err, derr, raw)
 	}

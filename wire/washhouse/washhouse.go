@@ -95,6 +95,21 @@ const (
 	StateUnknown TankState = "unknown"
 )
 
+// SystemState is what the system as a whole is doing (WIRE.md, System
+// state): a closed vocabulary of its own, apart from TankState. The zero
+// value is a State from a producer older than v0.3.0, which doesn't give
+// one; a v0.3.0 producer always does.
+type SystemState string
+
+// The system states, in their order of precedence.
+const (
+	SystemDrawing SystemState = "drawing"
+	SystemHeating SystemState = "heating"
+	SystemCold    SystemState = "cold"
+	SystemCooling SystemState = "cooling"
+	SystemUnknown SystemState = "unknown"
+)
+
 // Source is what a heating tank's gain is put down to.
 type Source string
 
@@ -144,6 +159,8 @@ type State struct {
 	UsableL40Low *Num          `json:"usable_l40_low"`
 	LowHotWater  *bool         `json:"low_hot_water"`
 	Partial      *Partial      `json:"partial" wire:"added"`
+	State        SystemState   `json:"state" wire:"added"`       // "" from a producer before v0.3.0
+	StateSince   *Time         `json:"state_since" wire:"added"` // nil until the state first changes
 	Boiler       Boiler        `json:"boiler"`
 	AmbientC     *Num          `json:"ambient_c"`
 	ActiveDraw   *ActiveDraw   `json:"active_draw"`
@@ -262,6 +279,7 @@ const (
 	EventTankStateChanged      EventType = "tank_state_changed"
 	EventTankLost              EventType = "tank_lost"
 	EventTankRestored          EventType = "tank_restored"
+	EventSystemStateChanged    EventType = "system_state_changed"
 )
 
 // Event is one {base}/events message. Exactly one body is set, the one
@@ -277,6 +295,15 @@ type Event struct {
 	Tank           *TankEvent      `json:"tank,omitempty"`
 	TankLost       *TankLost       `json:"tank_lost,omitempty"`
 	TankRestored   *TankRestored   `json:"tank_restored,omitempty"`
+	System         *SystemEvent    `json:"system,omitempty"`
+}
+
+// SystemEvent is a change of the system state: the new state, the one
+// before, and the new state_since, which is the event's timestamp.
+type SystemEvent struct {
+	State      SystemState `json:"state"`
+	Prev       SystemState `json:"prev"`
+	StateSince Time        `json:"state_since"`
 }
 
 // TankLost is a cylinder blind for the configured time: its fault then.
@@ -400,6 +427,7 @@ var body = map[EventType]string{
 	EventTankStateChanged:      "tank",
 	EventTankLost:              "tank_lost",
 	EventTankRestored:          "tank_restored",
+	EventSystemStateChanged:    "system",
 }
 
 // bodies lists the bodies e has set, by key.
@@ -425,6 +453,9 @@ func (e Event) bodies() []string {
 	}
 	if e.TankRestored != nil {
 		out = append(out, "tank_restored")
+	}
+	if e.System != nil {
+		out = append(out, "system")
 	}
 	return out
 }
