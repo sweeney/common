@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -95,10 +96,18 @@ func (r Report) MarshalJSON() ([]byte, error) {
 	_ = put("goroutines", r.Runtime.Goroutines)
 	_ = put("heap_mb", round1(r.Runtime.HeapMB))
 	_ = put("sys_mb", round1(r.Runtime.SysMB))
+	// Keys are compared folded: encoding/json matches them ignoring case,
+	// so a "Status" would be read in place of the real "status".
+	seen := make(map[string]bool, len(r.Fields))
 	for _, f := range r.Fields {
-		if shared[f.Key] {
+		k := strings.ToLower(f.Key)
+		if shared[k] {
 			return nil, fmt.Errorf("health: field %q would shadow a shared field", f.Key)
 		}
+		if seen[k] {
+			return nil, fmt.Errorf("health: field %q is given twice (keys match ignoring case)", f.Key)
+		}
+		seen[k] = true
 		if err := put(f.Key, f.Value); err != nil {
 			return nil, err
 		}
@@ -124,7 +133,11 @@ func Handler(report func() Report) http.Handler {
 		if err != nil {
 			// A service bug, not a health state: still 200 with a body that
 			// says so, so a monitor sees "degraded" rather than a broken page.
-			b, _ = json.Marshal(map[string]string{"status": StatusDegraded, "detail": err.Error(), "version": r.Version})
+			b, _ = json.Marshal(struct {
+				Status  string `json:"status"`
+				Detail  string `json:"detail"`
+				Version string `json:"version"`
+			}{StatusDegraded, err.Error(), r.Version})
 		}
 		var out bytes.Buffer
 		_ = json.Indent(&out, b, "", "  ")

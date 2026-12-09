@@ -21,9 +21,10 @@ mux.Handle("/healthz", health.Handler(func() health.Report {
   one thing rather than guessing from a code.
 - **Fixed order:** `status`, `detail`, `version`, `uptime_s`, `start_time`,
   `goroutines`, `heap_mb`, `sys_mb`, then the service's `Fields` in the order
-  it gives them. A field named like a shared one, or one whose value can't be
-  marshalled, is refused: the handler then answers 200 with only `detail` (the error), `status`
-  (`degraded`) and `version`, in that (alphabetical) order, not the fixed one.
+  it gives them. Refused: a field named like a shared one, a key given twice
+  (both compared ignoring case, as `encoding/json` matches keys), and a value
+  that can't be marshalled. The handler then answers 200 with only `status`
+  (`degraded`), `detail` (the error) and `version`, in that order.
 - Two-space indented, `Cache-Control: no-store`. `Now` and `Runtime` are
   filled in if left zero, and can be set for tests.
 

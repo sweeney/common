@@ -50,6 +50,43 @@ func TestAFieldCannotShadowASharedOne(t *testing.T) {
 	}
 }
 
+// encoding/json matches keys ignoring case, so a service's "Status" would be
+// read by a Go monitor in place of the real "status": refuse case variants,
+// and a key the service gives twice.
+func TestAFieldCannotShadowACaseVariantOrRepeat(t *testing.T) {
+	for _, fields := range [][]Field{
+		{{"Status", "ok"}},
+		{{"VERSION", "x"}},
+		{{"ready", true}, {"ready", false}},
+		{{"ready", true}, {"Ready", false}},
+	} {
+		if b, err := json.Marshal(Report{Status: StatusDegraded, Start: start, Now: start, Fields: fields}); err == nil {
+			t.Errorf("%v: want refused, got %s", fields, b)
+		}
+	}
+}
+
+// A refused report still answers 200, with the shared fields in their fixed
+// order: status, detail, version.
+func TestHandlerFallbackKeepsTheFixedOrder(t *testing.T) {
+	h := Handler(func() Report {
+		return Report{Status: StatusOK, Version: "v1", Start: start, Now: start, Runtime: fixedRuntime(), Fields: []Field{{"status", "x"}}}
+	})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d", rec.Code)
+	}
+	body := rec.Body.String()
+	s, d, v := strings.Index(body, `"status"`), strings.Index(body, `"detail"`), strings.Index(body, `"version"`)
+	if s < 0 || d < 0 || v < 0 || !(s < d && d < v) {
+		t.Errorf("want status, detail, version in that order:\n%s", body)
+	}
+	if !strings.Contains(body, `"degraded"`) {
+		t.Errorf("want degraded: %s", body)
+	}
+}
+
 func TestHandlerAlways200(t *testing.T) {
 	for _, status := range []string{StatusOK, StatusStarting, StatusDegraded} {
 		h := Handler(func() Report {
