@@ -3,7 +3,8 @@
 // It is sensor-agnostic: event topics, the system topic, the payload root key,
 // and channel order all come from a profile.SensorProfile. The resilient
 // RealPublisher reconnects with capped backoff, buffers event and system
-// messages (up to 100) while offline and replays them on connect,
+// messages (up to 100) while offline and replays them on connect, in order
+// and ahead of anything published during the replay,
 // sets a last-will, and republishes a RECONNECTED notice on recovery.
 package mqtt
 
